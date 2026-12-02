@@ -1,13 +1,21 @@
 <?php
-// If the server runs this page for /blog/some-post (MultiViews / no rewrite), show that post instead of the list.
-if (preg_match('#/programmes(?:\.php)?/([a-z0-9-]+)/?$#', parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '', $pm)) { $_GET['slug'] = $pm[1]; require __DIR__ . '/programme.php'; exit; }
-require_once __DIR__ . '/includes/config.php';
-$title = 'Our Programmes | ' . c('site_name'); $page = 'programmes';
-$desc = 'Explore YMEP programmes: skills, entrepreneurship, career guidance, mentorship, innovation, leadership, networking and community service.';
-require 'includes/header.php';
-$rows = db()->query('SELECT p.id, p.title, p.slug, p.summary, p.icon, p.image, COUNT(m.id) AS joined FROM programmes p LEFT JOIN members m ON m.programme_id = p.id AND m.status = "Approved" WHERE p.is_visible = 1 GROUP BY p.id ORDER BY p.sort_order, p.id')->fetchAll();
-page_hero('Our Programmes', ct('programmes_subtitle'), 'programmes_banner');
-?>
-<section><div class="wrap"><div class="grid"><?php foreach ($rows as $r): ?><a class="card pcard" href="<?= url('programmes/' . $r['slug']) ?>"><?php if ($im = img($r['image'], $r['title'], '', true)): ?><span class="cardimg"><?= $im ?></span><?php else: ?><div class="ic"><?= e($r['icon']) ?></div><?php endif; ?><h3><?= e($r['title']) ?></h3><p><?= e($r['summary']) ?></p><?php if ($r['joined'] > 0): ?><p class="post-meta"><?= (int)$r['joined'] ?> participant(s)</p><?php endif; ?><span class="more">Learn more &rarr;</span></a><?php endforeach; ?></div></div></section>
-<section class="alt"><div class="wrap"><h2><?= ct('prog_deliver_title') ?></h2><ul class="tick"><?php foreach (clines('prog_deliver_list') as $li): ?><li><?= e($li) ?></li><?php endforeach; ?></ul><p><a class="btn" href="<?= url('join') ?>"><?= ct('prog_btn') ?></a></p></div></section>
-<?php require 'includes/footer.php'; ?>
+require __DIR__ . '/../includes/admin_ui.php'; admin_only();
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok()) {
+    $id = (int)($_POST['id'] ?? 0);
+    if (($_POST['do'] ?? '') === 'delete') {
+        try { db()->prepare('DELETE FROM programmes WHERE id = ?')->execute([$id]); flash_set('The programme was deleted.'); }
+        catch (PDOException $e) { flash_set('This programme has registered members, so it cannot be deleted. Use “Hide” instead.', 'err'); }
+    } elseif (($_POST['do'] ?? '') === 'toggle') { db()->prepare('UPDATE programmes SET is_visible = 1 - is_visible WHERE id = ?')->execute([$id]); flash_set('Saved.'); }
+    redirect('programmes.php');
+}
+$rows = db()->query('SELECT p.id, p.title, p.slug, p.image, p.is_visible, p.sort_order, COUNT(m.id) AS people FROM programmes p LEFT JOIN members m ON m.programme_id = p.id GROUP BY p.id ORDER BY p.sort_order, p.id')->fetchAll();
+adm_start('Programmes', 'programmes', 'The programmes your organisation offers. They appear on the Programmes page and in the Join Us form.'); ?>
+<div class="row"><span></span><a class="abtn" href="programme.php">+ Add a programme</a></div>
+<div class="tbl-wrap"><table class="tbl"><tr><th></th><th>Programme</th><th>Order</th><th>People</th><th>Visible</th><th>Actions</th></tr>
+<?php foreach ($rows as $r): ?><tr><td><?= $r['image'] && is_file(UPLOAD_DIR . '/' . $r['image']) ? '<img class="thumb" alt="" src="' . e(img_url($r['image'], true)) . '">' : '<span class="thumb"></span>' ?></td><td><b><?= e($r['title']) ?></b></td><td><?= (int)$r['sort_order'] ?></td><td><?= (int)$r['people'] ?></td>
+<td><span class="badge <?= $r['is_visible'] ? 'yes' : 'no' ?>"><?= $r['is_visible'] ? 'Shown' : 'Hidden' ?></span></td>
+<td><div class="actions"><a class="abtn sm" href="programme.php?id=<?= (int)$r['id'] ?>">Edit</a>
+<form method="post"><?= csrf() ?><input type="hidden" name="do" value="toggle"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="abtn sm dark"><?= $r['is_visible'] ? 'Hide' : 'Show' ?></button></form>
+<form method="post" data-confirm="Delete this programme for good?"><?= csrf() ?><input type="hidden" name="do" value="delete"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="abtn sm danger">Delete</button></form></div></td></tr>
+<?php endforeach; ?></table></div>
+<?php adm_end();
