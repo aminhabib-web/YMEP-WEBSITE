@@ -1,0 +1,12 @@
+# Never publish live passwords, backups, client photos or helper scripts
+uploads/*
+!uploads/.htaccess
+!uploads/index.html
+uploads/originals/*
+!uploads/originals/index.html
+uploads/thumbs/*
+*.zip
+*.log
+debug.php
+upload_to_github.bat
+Thumbs.db

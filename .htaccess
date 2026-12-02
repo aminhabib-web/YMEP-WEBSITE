@@ -1,0 +1,54 @@
+# Force HTTPS (works once SSL is installed on cPanel; ignored on localhost)
+RewriteEngine On
+RewriteCond %{HTTP:X-Forwarded-Proto} !https
+RewriteCond %{HTTPS} off
+RewriteCond %{HTTP:CF-Visitor} !{"scheme":"https"}
+RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
+RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+# Allow normal phone-sized photos to be uploaded (WAMP / Apache with mod_php).
+# On cPanel with PHP-FPM the same limits are read from .user.ini instead.
+<IfModule mod_php.c>
+  php_value upload_max_filesize 12M
+  php_value post_max_size 40M
+  php_value max_file_uploads 30
+  php_value memory_limit 256M
+</IfModule>
+<IfModule mod_php7.c>
+  php_value upload_max_filesize 12M
+  php_value post_max_size 40M
+  php_value max_file_uploads 30
+  php_value memory_limit 256M
+</IfModule>
+# Automatic sitemap and robots (built from the database)
+RewriteRule ^sitemap\.xml$ sitemap.php [L]
+RewriteRule ^robots\.txt$ robots.php [L]
+# Friendly URLs: /about -> about.php, /blog/my-post -> post.php, /programmes/my-programme -> programme.php
+RewriteRule ^blog/([a-z0-9-]+)/?$ post.php?slug=$1 [L,QSA]
+RewriteRule ^programmes/([a-z0-9-]+)/?$ programme.php?slug=$1 [L,QSA]
+RewriteRule ^page/([a-z0-9-]+)/?$ page.php?slug=$1 [L,QSA]
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^([^./]+)$ $1.php [L]
+# Security
+Options -Indexes -MultiViews
+<FilesMatch "^(config\.php|.*\.sql|README\.md)$">
+  Require all denied
+</FilesMatch>
+<IfModule mod_headers.c>
+  Header set X-Frame-Options "SAMEORIGIN"
+  Header set X-Content-Type-Options "nosniff"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+  Header set Strict-Transport-Security "max-age=31536000" env=HTTPS
+</IfModule>
+# Caching + compression
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType image/png "access plus 1 year"
+  ExpiresByType image/jpeg "access plus 1 year"
+  ExpiresByType image/webp "access plus 1 year"
+  ExpiresByType text/css "access plus 1 month"
+  ExpiresByType application/javascript "access plus 1 month"
+</IfModule>
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript application/xml
+</IfModule>
